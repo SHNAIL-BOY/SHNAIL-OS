@@ -787,6 +787,42 @@ body {
     overflow-wrap: anywhere;
 }
 
+.memory-game {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    min-height: 100%;
+    background: #e5e5e5;
+}
+
+.memory-board {
+    display: grid;
+    grid-template-columns: repeat(4, 58px);
+    gap: 6px;
+}
+
+.memory-card {
+    width: 58px;
+    height: 58px;
+    border: 2px outset #fff;
+    background: #000080;
+    color: white;
+    font-size: 25px;
+    cursor: pointer;
+}
+
+.memory-card.matched {
+    background: #b8e6b8;
+    border: 2px solid #b8e6b8;
+    cursor: default;
+}
+
+.memory-card:disabled {
+    opacity: 1;
+}
+
 .explorer-file {
     text-align: center;
     cursor: pointer;
@@ -1094,6 +1130,7 @@ body {
                     <li onclick="openWindow('stickyNotes','Sticky Notes','🗒️'); toggleStartMenu()">🗒️ Sticky Notes</li>
                     <li onclick="openWindow('imageViewer','Image Viewer','🖼️'); toggleStartMenu()">🖼️ Image Viewer</li>
                     <li onclick="openWindow('systemInfo','System Information','ℹ️'); toggleStartMenu()">ℹ️ System Information</li>
+                    <li onclick="openWindow('terminalCommands','Terminal Commands','📋'); toggleStartMenu()">📋 Terminal Commands</li>
                 </ul>
             </li>
             <li class="separator" aria-hidden="true"><hr></li>
@@ -1495,6 +1532,10 @@ function closeWindow(winId) {
     if (window.gameIntervals && window.gameIntervals[winId]) {
         clearInterval(window.gameIntervals[winId]);
         delete window.gameIntervals[winId];
+    }
+    if (memoryGames[winId]) {
+        clearTimeout(memoryGames[winId].timeout);
+        delete memoryGames[winId];
     }
     if (window.imageViewerUrls && window.imageViewerUrls[winId]) {
         URL.revokeObjectURL(window.imageViewerUrls[winId]);
@@ -2189,6 +2230,10 @@ function openWindow(idPrefix, title, icon, options = {}) {
                     <span><img src="https://shnail-boy.github.io/SHNAIL-OS/pac-man-icon.png" alt="" style="width:32px;height:32px;object-fit:contain;"></span>
                     <div style="font-size:11px; color:black;">Pac-Man</div>
                 </div>
+                <div class="icon" style="color:black; cursor:pointer;" ondblclick="openWindow('memory', 'Memory Match', '🧠')">
+                    <span style="font-size:28px;">🧠</span>
+                    <div style="font-size:11px; color:black;">Memory Match</div>
+                </div>
             </div>
         `;
     } else if (idPrefix === 'snake') {
@@ -2218,6 +2263,15 @@ function openWindow(idPrefix, title, icon, options = {}) {
             </div>
         `;
         
+    } else if (idPrefix === 'memory') {
+        contentHTML = `
+            <div class="memory-game">
+                <b>Match all the pairs!</b>
+                <div id="memory-status-${winId}" aria-live="polite">Moves: 0</div>
+                <div id="memory-board-${winId}" class="memory-board"></div>
+                <button onclick="initMemoryGame('${winId}')">New Game</button>
+            </div>
+        `;
     } else if (idPrefix === 'minesweeper') {
 
     contentHTML = `
@@ -2323,6 +2377,38 @@ function openWindow(idPrefix, title, icon, options = {}) {
             <p><b>Screen:</b> ${screen.width} × ${screen.height}</p>
             <p style="margin-top:10px;">A tiny retro desktop, powered by friendship 🐌</p>
         `;
+    } else if (idPrefix === 'terminalCommands') {
+        contentHTML = `
+            <div style="font-family:Tahoma,sans-serif;line-height:1.5;">
+                <h2>Terminal Commands</h2>
+                <p>Type these commands in the Terminal. App names work with <code>open [app]</code>.</p>
+                <h3 style="margin-top:12px;">General</h3>
+                <ul style="margin-left:20px;">
+                    <li><code>help</code> / <code>commands</code> — show command help</li>
+                    <li><code>apps</code> / <code>list apps</code> — list available apps</li>
+                    <li><code>open [app]</code> — open an app by name</li>
+                    <li><code>clear</code> — clear the terminal</li>
+                    <li><code>date</code> — show the date</li>
+                    <li><code>time</code> — show the date and time</li>
+                    <li><code>whoami</code> — show the signed-in profile</li>
+                    <li><code>about</code> — show information about SHNAIL-OS</li>
+                    <li><code>wallpaper</code> / <code>wallpaper next</code> — change the wallpaper</li>
+                    <li><code>screensaver</code> / <code>start screensaver</code> — start the screensaver</li>
+                    <li><code>let it snow</code> / <code>stop snow</code> — start or stop snowfall</li>
+                    <li><code>shnail follow cursor</code> — enable the cursor-following Shnail</li>
+                </ul>
+                <h3 style="margin-top:12px;">Open-app names</h3>
+                <p>Try <code>open</code> followed by: notepad, games, calculator, calc, trash, recycle, paint, browser, terminal, computer, files, fileexplorer, explorer, tetris, calendar, music, stopwatch, timer, sticky notes, image viewer, color picker, snake, pacman, pong, breakout, space invaders, minesweeper, memory, tic-tac-toe, settings, info, or system.</p>
+                <h3 style="margin-top:12px;">Extras</h3>
+                <ul style="margin-left:20px;">
+                    <li><code>tetris</code> — launch Tetris directly</li>
+                    <li><code>shnailwashere</code> — a little message</li>
+                    <li><code>matrix</code> — a little message</li>
+                    <li><code>42</code> — the answer to life, the universe, and everything</li>
+                    <li><code>let it snow</code> — start the snowfall effect; <code>stop snow</code> stops it</li>
+                </ul>
+            </div>
+        `;
     }
     
     const win = document.createElement("div");
@@ -2404,6 +2490,8 @@ function openWindow(idPrefix, title, icon, options = {}) {
         renderCalendar(winId);
     } else if (idPrefix === 'minesweeper') {
         initMinesweeper(winId);
+    } else if (idPrefix === 'memory') {
+        initMemoryGame(winId);
     } else if (idPrefix === 'paint') {
         initPaintCanvas(winId);
     } else if (idPrefix === 'explorer') {
@@ -3539,6 +3627,71 @@ function initMinesweeper(winId) {
     });
 }
 
+// --- MEMORY MATCH GAME ---
+const memoryGames = {};
+
+function initMemoryGame(winId) {
+    const previousGame = memoryGames[winId];
+    if (previousGame) clearTimeout(previousGame.timeout);
+
+    const board = document.getElementById(`memory-board-${winId}`);
+    const status = document.getElementById(`memory-status-${winId}`);
+    if (!board || !status) return;
+
+    const symbols = ["🐌", "🐸", "🐱", "🦊", "🐧", "🐙", "🦋", "⭐"];
+    const cards = [...symbols, ...symbols]
+        .map((symbol, index) => ({ symbol, key: `${symbol}-${index}` }))
+        .sort(() => Math.random() - 0.5);
+    const game = { cards, flipped: [], matched: new Set(), moves: 0, locked: false, timeout: null };
+    memoryGames[winId] = game;
+    status.textContent = "Moves: 0";
+    board.replaceChildren();
+
+    cards.forEach((card, index) => {
+        const button = document.createElement("button");
+        button.className = "memory-card";
+        button.type = "button";
+        button.textContent = "?";
+        button.setAttribute("aria-label", "Hidden card");
+        button.onclick = () => {
+            if (memoryGames[winId] !== game || game.locked || game.matched.has(index) || game.flipped.includes(index)) return;
+            button.textContent = card.symbol;
+            button.setAttribute("aria-label", card.symbol);
+            game.flipped.push(index);
+            if (game.flipped.length < 2) return;
+
+            game.moves++;
+            status.textContent = `Moves: ${game.moves}`;
+            const [first, second] = game.flipped;
+            if (cards[first].symbol === cards[second].symbol) {
+                game.matched.add(first);
+                game.matched.add(second);
+                [first, second].forEach(cardIndex => {
+                    const matchedButton = board.children[cardIndex];
+                    matchedButton.classList.add("matched");
+                    matchedButton.disabled = true;
+                });
+                game.flipped = [];
+                if (game.matched.size === cards.length) status.textContent = `You matched them all in ${game.moves} moves!`;
+                return;
+            }
+
+            game.locked = true;
+            game.timeout = setTimeout(() => {
+                if (memoryGames[winId] !== game) return;
+                [first, second].forEach(cardIndex => {
+                    const hiddenButton = board.children[cardIndex];
+                    hiddenButton.textContent = "?";
+                    hiddenButton.setAttribute("aria-label", "Hidden card");
+                });
+                game.flipped = [];
+                game.locked = false;
+            }, 800);
+        };
+        board.appendChild(button);
+    });
+}
+
 // --- CALCULATOR LOGIC ---
 function calcAppend(winId, val) {
     const display = document.getElementById(`calc-display-${winId}`);
@@ -3586,14 +3739,20 @@ function resetIdle() {
     if (saverRunning) {
         saver.style.display = "none";
         saverRunning = false;
+        const snailMenu = document.getElementById("snailControlMenu");
+        if (snailMenu) snailMenu.style.display = "";
     }
 
     idleTimer = setTimeout(startSaver, 120000);
 }
 
 function startSaver() {
+    applyScreenSaverSettings();
     saverRunning = true;
+    saver.style.zIndex = "1000001";
     saver.style.display = "block";
+    const snailMenu = document.getElementById("snailControlMenu");
+    if (snailMenu) snailMenu.style.display = "none";
 }
 
 setInterval(() => {
@@ -4337,6 +4496,68 @@ function enableCursorSnail() {
 
 //===== TERMINAL LOGIC =====
 
+let snowfallAnimationId = null;
+
+function stopSnowfall() {
+    if (snowfallAnimationId !== null) {
+        cancelAnimationFrame(snowfallAnimationId);
+        snowfallAnimationId = null;
+    }
+    document.querySelectorAll('canvas[data-snowfall="true"]').forEach(canvas => canvas.remove());
+}
+
+function startSnowfall() {
+    if (snowfallAnimationId !== null) return;
+
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d");
+    canvas.style.cssText = "position:fixed;inset:0;width:100vw;height:100vh;z-index:100000;pointer-events:none;";
+    document.body.insertBefore(canvas, document.body.firstChild);
+
+    const flakes = Array.from({ length: 300 }, () => ({
+        x: Math.random() * window.innerWidth,
+        y: Math.random() * window.innerHeight,
+        size: Math.random() * 3 + 0.8,
+        speed: Math.max(65, Math.random() * 50 + 65),
+        sway: Math.random() * Math.PI * 2
+    }));
+    let width = 0;
+    let height = 0;
+    let lastFrame = performance.now();
+
+    function resize() {
+        width = canvas.width = window.innerWidth;
+        height = canvas.height = window.innerHeight;
+    }
+
+    function animate(now) {
+        const elapsed = Math.min((now - lastFrame) / 1000, 0.05);
+        lastFrame = now;
+        ctx.clearRect(0, 0, width, height);
+        ctx.fillStyle = "rgba(255,255,255,.8)";
+        ctx.beginPath();
+
+        flakes.forEach(flake => {
+            const sway = Math.sin(now * 0.0005 + flake.sway) * flake.size * 5;
+            flake.y += flake.speed * elapsed;
+            flake.x += sway * elapsed;
+            if (flake.y > height + 20) flake.y = -20;
+            if (flake.x > width + 20) flake.x = -20;
+            if (flake.x < -20) flake.x = width + 20;
+            ctx.moveTo(flake.x + flake.size, flake.y);
+            ctx.arc(flake.x, flake.y, flake.size, 0, Math.PI * 2);
+        });
+
+        ctx.fill();
+        snowfallAnimationId = requestAnimationFrame(animate);
+    }
+
+    resize();
+    window.addEventListener("resize", resize);
+    canvas.dataset.snowfall = "true";
+    snowfallAnimationId = requestAnimationFrame(animate);
+}
+
 function runTerminalCommand(event, winId) {
     if (event.key !== 'Enter') return;
 
@@ -4350,10 +4571,12 @@ function runTerminalCommand(event, winId) {
         games: ['gamesFolder', 'Games Arcade', '🎮'],
         calculator: ['calc', 'Calculator', '🧮'],
         calc: ['calc', 'Calculator', '🧮'],
-        trash: ['recycle', 'Recycle Bin', '🗑'],
+        trash: ['recycle', 'Recycle Bin', '🗑️'],
+        recycle: ['recycle', 'Recycle Bin', '🗑️'],
         paint: ['paint', 'Paint Brush', '🎨'],
         browser: ['browser', 'Internet Explorer', '🌐'],
         terminal: ['terminal', 'Terminal', '💻'],
+        'terminal commands': ['terminalCommands', 'Terminal Commands', '📋'],
         computer: ['myComputer', 'My Computer', '🖥'],
         files: ['explorer', 'File Explorer', '📁'],
         fileexplorer: ['explorer', 'File Explorer', '📁'],
@@ -4361,6 +4584,19 @@ function runTerminalCommand(event, winId) {
         tetris: ['tetris', 'Tetris', '🧱'],
         calendar: ['calendar', 'Calendar', '📅'],
         music: ['music', 'Music Player', '🎵'],
+        stopwatch: ['stopwatch', 'Stopwatch', '⏱️'],
+        timer: ['timer', 'Countdown Timer', '⏲️'],
+        'sticky notes': ['stickyNotes', 'Sticky Notes', '🗒️'],
+        'image viewer': ['imageViewer', 'Image Viewer', '🖼️'],
+        'color picker': ['colorPicker', 'Color Picker', '🎨'],
+        snake: ['snake', 'Snake Game', '🐍'],
+        pacman: ['pacman', 'Pac-Man', PACMAN_ICON],
+        pong: ['pong', 'Pong', '🏓'],
+        breakout: ['breakout', 'Breakout', '🧱'],
+        'space invaders': ['spaceInvaders', 'Space Invaders', '👾'],
+        minesweeper: ['minesweeper', 'Minesweeper', '💣'],
+        memory: ['memory', 'Memory Match', '🧠'],
+        'tic-tac-toe': ['tictactoe', 'Tic-Tac-Toe', '❌'],
         settings: ['settings', 'Settings', '⚙️'],
         info: ['systemInfo', 'System Information', 'ℹ️'],
         system: ['systemInfo', 'System Information', 'ℹ️']
@@ -4368,13 +4604,37 @@ function runTerminalCommand(event, winId) {
 
     let response = '';
 
-    if (command === 'shnail follow cursor') {
+    if (command === 'let it snow') {
+        startSnowfall();
+        response = 'Let it snow!';
+    } else if (command === 'stop snow') {
+        stopSnowfall();
+        response = 'Snow stopped.';
+    } else if (command === 'shnail follow cursor') {
         enableCursorSnail();
         response = 'Cursor-following Shnail enabled. Use the control panel to customize it.';
     } else if (command === 'clear') {
-        output.innerHTML = '';
-    } else if (command === 'help') {
-        response = 'Starter Commands: about, date, clear, open [app], shnailwashere, tetris, info, shnail follow cursor';
+        output.replaceChildren();
+    } else if (command === 'help' || command === 'commands') {
+        response = 'Commands: help, open [app], date, clear, about, shnailwashere';
+    } else if (command === 'apps' || command === 'list apps') {
+        response = `Available apps: ${[...new Set(Object.keys(apps))].join(', ')}`;
+    } else if (command === 'time') {
+        response = new Intl.DateTimeFormat(undefined, {
+            timeZone: clockTimeZone,
+            dateStyle: 'full',
+            timeStyle: 'long',
+            hour12: clockFormat === '12'
+        }).format(getOSDate());
+    } else if (command === 'whoami') {
+        response = currentUser || 'Guest';
+    } else if (command === 'wallpaper' || command === 'wallpaper next') {
+        cycleWallpaper();
+        response = 'Desktop wallpaper changed.';
+    } else if (command === 'screensaver' || command === 'start screensaver') {
+        clearTimeout(idleTimer);
+        startSaver();
+        response = 'Screen saver started. Move the mouse or press a key to close it.';
     } else if (command.startsWith('open ')) {
         const appName = command.slice(5).trim();
         const app = apps[appName];
@@ -4388,7 +4648,10 @@ function runTerminalCommand(event, winId) {
     } else if (command === 'about') {
         response = 'SHNAIL-OS — an OS recreation by SHNAIL.';
     } else if (command === 'date') {
-        response = new Date().toString();
+        response = new Intl.DateTimeFormat(undefined, {
+            timeZone: clockTimeZone,
+            dateStyle: 'full'
+        }).format(getOSDate());
     } else if (command === 'tetris') {
         openWindow('tetris', 'Tetris', '🧱');
         response = 'Launching Tetris...';

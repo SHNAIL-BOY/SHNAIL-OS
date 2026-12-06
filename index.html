@@ -787,40 +787,99 @@ body {
     overflow-wrap: anywhere;
 }
 
-.memory-game {
-    display: flex;
-    flex-direction: column;
+.chess-app {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 145px;
     align-items: center;
-    justify-content: center;
-    gap: 10px;
-    min-height: 100%;
+    gap: 12px;
+    height: 100%;
+    min-height: 0;
+    padding: 8px;
     background: #e5e5e5;
 }
 
-.memory-board {
+.chess-board {
     display: grid;
-    grid-template-columns: repeat(4, 58px);
-    gap: 6px;
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    grid-template-rows: repeat(8, minmax(0, 1fr));
+    width: min(100%, 42vh, 420px);
+    aspect-ratio: 1;
+    justify-self: center;
+    overflow: hidden;
+    border: 3px solid #3b3026;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, .25);
 }
 
-.memory-card {
-    width: 58px;
-    height: 58px;
-    border: 2px outset #fff;
-    background: #000080;
-    color: white;
-    font-size: 25px;
+.chess-square {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    font: clamp(18px, 5vh, 38px) "Segoe UI Symbol", "Arial Unicode MS", sans-serif;
+    line-height: 1;
     cursor: pointer;
 }
 
-.memory-card.matched {
-    background: #b8e6b8;
-    border: 2px solid #b8e6b8;
-    cursor: default;
+.chess-square.light { background: #f0d9b5; color: #161616; }
+.chess-square.dark { background: #b58863; color: #161616; }
+.chess-square.selected { box-shadow: inset 0 0 0 4px #f5e642; }
+.chess-square.last-move { background: #cdd16a; }
+.chess-square.legal-move::after {
+    position: absolute;
+    width: 22%;
+    height: 22%;
+    border-radius: 50%;
+    background: rgba(20, 20, 20, .35);
+    content: "";
 }
 
-.memory-card:disabled {
-    opacity: 1;
+.chess-sidebar {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+    gap: 8px;
+    min-width: 0;
+    text-align: center;
+}
+
+.chess-sidebar label {
+    display: grid;
+    gap: 3px;
+    text-align: left;
+    font-size: 11px;
+}
+
+.chess-sidebar select,
+.chess-sidebar button {
+    max-width: 100%;
+}
+
+.chess-status {
+    min-height: 38px;
+    font-weight: bold;
+}
+
+.chess-promotion {
+    display: flex;
+    justify-content: center;
+    gap: 3px;
+}
+
+.chess-promotion button {
+    padding: 2px 4px;
+    font-size: 20px;
+    cursor: pointer;
+}
+
+@media (max-width: 520px) {
+    .chess-app { grid-template-columns: minmax(0, 1fr) 115px; gap: 6px; padding: 4px; }
+    .chess-board { width: min(100%, 38vh, 420px); }
+    .chess-square { font-size: clamp(16px, 4vh, 32px); }
 }
 
 .explorer-file {
@@ -1533,10 +1592,7 @@ function closeWindow(winId) {
         clearInterval(window.gameIntervals[winId]);
         delete window.gameIntervals[winId];
     }
-    if (memoryGames[winId]) {
-        clearTimeout(memoryGames[winId].timeout);
-        delete memoryGames[winId];
-    }
+    delete chessGames[winId];
     if (window.imageViewerUrls && window.imageViewerUrls[winId]) {
         URL.revokeObjectURL(window.imageViewerUrls[winId]);
         delete window.imageViewerUrls[winId];
@@ -2230,9 +2286,9 @@ function openWindow(idPrefix, title, icon, options = {}) {
                     <span><img src="https://shnail-boy.github.io/SHNAIL-OS/pac-man-icon.png" alt="" style="width:32px;height:32px;object-fit:contain;"></span>
                     <div style="font-size:11px; color:black;">Pac-Man</div>
                 </div>
-                <div class="icon" style="color:black; cursor:pointer;" ondblclick="openWindow('memory', 'Memory Match', '🧠')">
-                    <span style="font-size:28px;">🧠</span>
-                    <div style="font-size:11px; color:black;">Memory Match</div>
+                <div class="icon" style="color:black; cursor:pointer;" ondblclick="openWindow('chess', 'Chess', '♟️')">
+                    <span style="font-size:28px;">♟️</span>
+                    <div style="font-size:11px; color:black;">Chess</div>
                 </div>
             </div>
         `;
@@ -2263,13 +2319,28 @@ function openWindow(idPrefix, title, icon, options = {}) {
             </div>
         `;
         
-    } else if (idPrefix === 'memory') {
+    } else if (idPrefix === 'chess') {
         contentHTML = `
-            <div class="memory-game">
-                <b>Match all the pairs!</b>
-                <div id="memory-status-${winId}" aria-live="polite">Moves: 0</div>
-                <div id="memory-board-${winId}" class="memory-board"></div>
-                <button onclick="initMemoryGame('${winId}')">New Game</button>
+            <div class="chess-app">
+                <div id="chess-board-${winId}" class="chess-board" role="grid" aria-label="Chess board"></div>
+                <div class="chess-sidebar">
+                    <div id="chess-status-${winId}" class="chess-status" aria-live="polite"></div>
+                    <label>Play mode
+                        <select id="chess-mode-${winId}" onchange="updateChessControls('${winId}')">
+                            <option value="computer" selected>Vs computer</option>
+                            <option value="twoPlayer">Two players</option>
+                        </select>
+                    </label>
+                    <label id="chess-difficulty-label-${winId}">Computer level
+                        <select id="chess-difficulty-${winId}">
+                            <option value="easy">Easy</option>
+                            <option value="medium" selected>Medium</option>
+                            <option value="hard">Hard</option>
+                        </select>
+                    </label>
+                    <div id="chess-promotion-${winId}" class="chess-promotion"></div>
+                    <button onclick="initChessGame('${winId}')">New Game</button>
+                </div>
             </div>
         `;
     } else if (idPrefix === 'minesweeper') {
@@ -2416,7 +2487,10 @@ function openWindow(idPrefix, title, icon, options = {}) {
     win.className = "window";
     win.style.left = (120 + Math.random() * 40) + "px";
     win.style.top = (80 + Math.random() * 40) + "px";
-    if (idPrefix === 'browser') {
+    if (idPrefix === 'chess') {
+        win.style.width = "600px";
+        win.style.height = "500px";
+    } else if (idPrefix === 'browser') {
         win.style.width = "600px";
         win.style.height = "420px";
     } else if (idPrefix === 'tetris') {
@@ -2490,8 +2564,8 @@ function openWindow(idPrefix, title, icon, options = {}) {
         renderCalendar(winId);
     } else if (idPrefix === 'minesweeper') {
         initMinesweeper(winId);
-    } else if (idPrefix === 'memory') {
-        initMemoryGame(winId);
+    } else if (idPrefix === 'chess') {
+        initChessGame(winId);
     } else if (idPrefix === 'paint') {
         initPaintCanvas(winId);
     } else if (idPrefix === 'explorer') {
@@ -3627,69 +3701,380 @@ function initMinesweeper(winId) {
     });
 }
 
-// --- MEMORY MATCH GAME ---
-const memoryGames = {};
+// --- CHESS ---
+const chessGames = {};
+const chessSymbols = {
+    w: { K: "♔", Q: "♕", R: "♖", B: "♗", N: "♘", P: "♙" },
+    b: { K: "♚", Q: "♛", R: "♜", B: "♝", N: "♞", P: "♟" }
+};
 
-function initMemoryGame(winId) {
-    const previousGame = memoryGames[winId];
-    if (previousGame) clearTimeout(previousGame.timeout);
+function updateChessControls(winId) {
+    const mode = document.getElementById(`chess-mode-${winId}`);
+    const difficulty = document.getElementById(`chess-difficulty-label-${winId}`);
+    if (mode && difficulty) difficulty.hidden = mode.value !== "computer";
+}
 
-    const board = document.getElementById(`memory-board-${winId}`);
-    const status = document.getElementById(`memory-status-${winId}`);
-    if (!board || !status) return;
+function initChessGame(winId) {
+    const boardElement = document.getElementById(`chess-board-${winId}`);
+    if (!boardElement) return;
+    const backRank = ["R", "N", "B", "Q", "K", "B", "N", "R"];
+    const board = Array.from({ length: 8 }, () => Array(8).fill(null));
+    for (let x = 0; x < 8; x++) {
+        board[0][x] = { type: backRank[x], color: "b" };
+        board[1][x] = { type: "P", color: "b" };
+        board[6][x] = { type: "P", color: "w" };
+        board[7][x] = { type: backRank[x], color: "w" };
+    }
+    const modeInput = document.getElementById(`chess-mode-${winId}`);
+    const difficultyInput = document.getElementById(`chess-difficulty-${winId}`);
+    chessGames[winId] = {
+        board, turn: "w", selected: null, enPassant: null,
+        castling: { w: { K: true, Q: true }, b: { K: true, Q: true } },
+        lastMove: null, pendingPromotion: null, finished: false,
+        mode: modeInput?.value || "computer",
+        difficulty: difficultyInput?.value || "medium",
+        status: "White to move"
+    };
+    updateChessControls(winId);
+    renderChessBoard(winId);
+}
 
-    const symbols = ["🐌", "🐸", "🐱", "🦊", "🐧", "🐙", "🦋", "⭐"];
-    const cards = [...symbols, ...symbols]
-        .map((symbol, index) => ({ symbol, key: `${symbol}-${index}` }))
-        .sort(() => Math.random() - 0.5);
-    const game = { cards, flipped: [], matched: new Set(), moves: 0, locked: false, timeout: null };
-    memoryGames[winId] = game;
-    status.textContent = "Moves: 0";
-    board.replaceChildren();
-
-    cards.forEach((card, index) => {
-        const button = document.createElement("button");
-        button.className = "memory-card";
-        button.type = "button";
-        button.textContent = "?";
-        button.setAttribute("aria-label", "Hidden card");
-        button.onclick = () => {
-            if (memoryGames[winId] !== game || game.locked || game.matched.has(index) || game.flipped.includes(index)) return;
-            button.textContent = card.symbol;
-            button.setAttribute("aria-label", card.symbol);
-            game.flipped.push(index);
-            if (game.flipped.length < 2) return;
-
-            game.moves++;
-            status.textContent = `Moves: ${game.moves}`;
-            const [first, second] = game.flipped;
-            if (cards[first].symbol === cards[second].symbol) {
-                game.matched.add(first);
-                game.matched.add(second);
-                [first, second].forEach(cardIndex => {
-                    const matchedButton = board.children[cardIndex];
-                    matchedButton.classList.add("matched");
-                    matchedButton.disabled = true;
-                });
-                game.flipped = [];
-                if (game.matched.size === cards.length) status.textContent = `You matched them all in ${game.moves} moves!`;
-                return;
+function chessIsAttacked(game, x, y, byColor) {
+    const board = game.board;
+    for (let py = 0; py < 8; py++) {
+        for (let px = 0; px < 8; px++) {
+            const piece = board[py][px];
+            if (!piece || piece.color !== byColor) continue;
+            const dx = x - px, dy = y - py;
+            if (piece.type === "P") {
+                if (Math.abs(dx) === 1 && dy === (byColor === "w" ? -1 : 1)) return true;
+            } else if (piece.type === "N") {
+                if ((Math.abs(dx) === 1 && Math.abs(dy) === 2) || (Math.abs(dx) === 2 && Math.abs(dy) === 1)) return true;
+            } else if (piece.type === "K") {
+                if (Math.max(Math.abs(dx), Math.abs(dy)) === 1) return true;
+            } else {
+                const diagonal = Math.abs(dx) === Math.abs(dy);
+                const straight = dx === 0 || dy === 0;
+                if ((piece.type === "B" && !diagonal) || (piece.type === "R" && !straight) ||
+                    (piece.type === "Q" && !diagonal && !straight) || (!diagonal && !straight)) continue;
+                const stepX = Math.sign(dx), stepY = Math.sign(dy);
+                let cx = px + stepX, cy = py + stepY, blocked = false;
+                while (cx !== x || cy !== y) {
+                    if (board[cy][cx]) { blocked = true; break; }
+                    cx += stepX; cy += stepY;
+                }
+                if (!blocked) return true;
             }
+        }
+    }
+    return false;
+}
 
-            game.locked = true;
-            game.timeout = setTimeout(() => {
-                if (memoryGames[winId] !== game) return;
-                [first, second].forEach(cardIndex => {
-                    const hiddenButton = board.children[cardIndex];
-                    hiddenButton.textContent = "?";
-                    hiddenButton.setAttribute("aria-label", "Hidden card");
-                });
-                game.flipped = [];
-                game.locked = false;
-            }, 800);
+function chessKingInCheck(game, color) {
+    for (let y = 0; y < 8; y++) {
+        for (let x = 0; x < 8; x++) {
+            const piece = game.board[y][x];
+            if (piece && piece.color === color && piece.type === "K") {
+                return chessIsAttacked(game, x, y, color === "w" ? "b" : "w");
+            }
+        }
+    }
+    return true;
+}
+
+function chessPseudoMoves(game, x, y) {
+    const piece = game.board[y][x];
+    if (!piece) return [];
+    const moves = [];
+    const add = (nx, ny, extra = {}) => {
+        if (nx < 0 || nx > 7 || ny < 0 || ny > 7) return false;
+        const target = game.board[ny][nx];
+        if (target && target.color === piece.color) return false;
+        moves.push({ x: nx, y: ny, ...extra });
+        return !target;
+    };
+    const direction = piece.color === "w" ? -1 : 1;
+
+    if (piece.type === "P") {
+        const nextY = y + direction;
+        if (nextY >= 0 && nextY < 8 && !game.board[nextY][x]) {
+            add(x, nextY);
+            const startY = piece.color === "w" ? 6 : 1;
+            if (y === startY && !game.board[y + direction * 2][x]) add(x, y + direction * 2);
+        }
+        for (const dx of [-1, 1]) {
+            const nx = x + dx, ny = y + direction;
+            if (nx < 0 || nx > 7 || ny < 0 || ny > 7) continue;
+            if (game.board[ny][nx] && game.board[ny][nx].color !== piece.color) add(nx, ny);
+            else if (game.enPassant && game.enPassant.x === nx && game.enPassant.y === ny) add(nx, ny, { enPassant: true });
+        }
+    } else if (piece.type === "N") {
+        [[1,2],[2,1],[2,-1],[1,-2],[-1,-2],[-2,-1],[-2,1],[-1,2]].forEach(([dx,dy]) => add(x+dx,y+dy));
+    } else if (piece.type === "K") {
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (dx || dy) add(x+dx,y+dy);
+        const homeY = piece.color === "w" ? 7 : 0;
+        const enemy = piece.color === "w" ? "b" : "w";
+        if (x === 4 && y === homeY && !chessIsAttacked(game, 4, homeY, enemy)) {
+            if (game.castling[piece.color].K && game.board[homeY][7]?.type === "R" && game.board[homeY][7]?.color === piece.color &&
+                !game.board[homeY][5] && !game.board[homeY][6] && !chessIsAttacked(game, 5, homeY, enemy) && !chessIsAttacked(game, 6, homeY, enemy)) {
+                add(6, homeY, { castle: "K" });
+            }
+            if (game.castling[piece.color].Q && game.board[homeY][0]?.type === "R" && game.board[homeY][0]?.color === piece.color &&
+                !game.board[homeY][1] && !game.board[homeY][2] && !game.board[homeY][3] &&
+                !chessIsAttacked(game, 3, homeY, enemy) && !chessIsAttacked(game, 2, homeY, enemy)) {
+                add(2, homeY, { castle: "Q" });
+            }
+        }
+    } else {
+        const directions = piece.type === "B" ? [[1,1],[1,-1],[-1,1],[-1,-1]] :
+            piece.type === "R" ? [[1,0],[-1,0],[0,1],[0,-1]] :
+            [[1,1],[1,-1],[-1,1],[-1,-1],[1,0],[-1,0],[0,1],[0,-1]];
+        directions.forEach(([dx,dy]) => {
+            let nx = x + dx, ny = y + dy;
+            while (add(nx, ny)) { nx += dx; ny += dy; }
+        });
+    }
+    return moves;
+}
+
+function chessApplyMove(game, fromX, fromY, move, promotion = "Q") {
+    const piece = game.board[fromY][fromX];
+    const homeY = piece.color === "w" ? 7 : 0;
+    if (piece.type === "K") {
+        game.castling[piece.color].K = false;
+        game.castling[piece.color].Q = false;
+    }
+    if (piece.type === "R" && fromY === homeY) {
+        if (fromX === 0) game.castling[piece.color].Q = false;
+        if (fromX === 7) game.castling[piece.color].K = false;
+    }
+    const captured = move.enPassant ? game.board[move.y - (piece.color === "w" ? -1 : 1)][move.x] : game.board[move.y][move.x];
+    if (captured?.type === "R") {
+        const capturedHome = captured.color === "w" ? 7 : 0;
+        if (move.y === capturedHome && move.x === 0) game.castling[captured.color].Q = false;
+        if (move.y === capturedHome && move.x === 7) game.castling[captured.color].K = false;
+    }
+    game.board[fromY][fromX] = null;
+    if (move.enPassant) game.board[move.y - (piece.color === "w" ? -1 : 1)][move.x] = null;
+    game.board[move.y][move.x] = { ...piece };
+    if (move.castle) {
+        const rookFrom = move.castle === "K" ? 7 : 0;
+        const rookTo = move.castle === "K" ? 5 : 3;
+        game.board[move.y][rookTo] = game.board[move.y][rookFrom];
+        game.board[move.y][rookFrom] = null;
+    }
+    game.enPassant = piece.type === "P" && Math.abs(move.y - fromY) === 2
+        ? { x: fromX, y: (fromY + move.y) / 2 } : null;
+    if (piece.type === "P" && (move.y === 0 || move.y === 7)) game.board[move.y][move.x].type = promotion;
+}
+
+function chessLegalMoves(game, x, y) {
+    const piece = game.board[y][x];
+    if (!piece) return [];
+    return chessPseudoMoves(game, x, y).filter(move => {
+        const copy = {
+            board: game.board.map(row => row.map(item => item && { ...item })),
+            turn: game.turn,
+            enPassant: game.enPassant && { ...game.enPassant },
+            castling: { w: { ...game.castling.w }, b: { ...game.castling.b } }
         };
-        board.appendChild(button);
+        chessApplyMove(copy, x, y, move);
+        return !chessKingInCheck(copy, piece.color);
     });
+}
+
+function chessAllLegalMoves(game, color) {
+    const moves = [];
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+        if (game.board[y][x]?.color === color) moves.push(...chessLegalMoves(game, x, y).map(move => ({ fromX: x, fromY: y, ...move })));
+    }
+    return moves;
+}
+
+function finishChessTurn(winId) {
+    const game = chessGames[winId];
+    if (!game) return;
+    game.turn = game.turn === "w" ? "b" : "w";
+    game.selected = null;
+    const moves = chessAllLegalMoves(game, game.turn);
+    const inCheck = chessKingInCheck(game, game.turn);
+    if (!moves.length) {
+        game.finished = true;
+        game.status = inCheck ? `${game.turn === "w" ? "Black" : "White"} wins by checkmate!` : "Draw by stalemate.";
+    } else if (game.mode === "computer" && game.turn === "b") {
+        game.aiThinking = true;
+        game.status = "Computer is thinking…";
+        renderChessBoard(winId);
+        game.aiTimer = setTimeout(() => {
+            if (chessGames[winId] !== game || game.finished) return;
+            game.aiThinking = false;
+            const move = chessChooseComputerMove(game);
+            if (move) moveChessPiece(winId, move.fromX, move.fromY, move);
+        }, 140);
+        return;
+    } else {
+        game.status = `${game.turn === "w" ? "White" : "Black"} to move${inCheck ? " — Check!" : ""}`;
+    }
+    renderChessBoard(winId);
+}
+
+function chooseChessPromotion(winId, type) {
+    const game = chessGames[winId];
+    if (!game?.pendingPromotion) return;
+    const { x, y } = game.pendingPromotion;
+    game.board[y][x].type = type;
+    game.pendingPromotion = null;
+    finishChessTurn(winId);
+}
+
+function moveChessPiece(winId, fromX, fromY, move) {
+    const game = chessGames[winId];
+    const piece = game.board[fromY][fromX];
+    chessApplyMove(game, fromX, fromY, move);
+    game.lastMove = { fromX, fromY, toX: move.x, toY: move.y };
+    game.selected = null;
+    if (piece.type === "P" && (move.y === 0 || move.y === 7)) {
+        game.pendingPromotion = { x: move.x, y: move.y };
+        game.status = "Choose a promotion piece";
+        renderChessBoard(winId);
+        return;
+    }
+    finishChessTurn(winId);
+}
+
+function clickChessSquare(winId, x, y) {
+    const game = chessGames[winId];
+    if (!game || game.finished || game.pendingPromotion || game.aiThinking || (game.mode === "computer" && game.turn === "b")) return;
+    const piece = game.board[y][x];
+    if (game.selected) {
+        const legal = chessLegalMoves(game, game.selected.x, game.selected.y);
+        const move = legal.find(candidate => candidate.x === x && candidate.y === y);
+        if (move) {
+            moveChessPiece(winId, game.selected.x, game.selected.y, move);
+            return;
+        }
+    }
+    game.selected = piece?.color === game.turn ? { x, y } : null;
+    renderChessBoard(winId);
+}
+
+function chessClonePosition(game) {
+    return {
+        board: game.board.map(row => row.map(piece => piece && { ...piece })),
+        turn: game.turn,
+        enPassant: game.enPassant && { ...game.enPassant },
+        castling: { w: { ...game.castling.w }, b: { ...game.castling.b } }
+    };
+}
+
+function chessEvaluate(game) {
+    const values = { P: 100, N: 320, B: 335, R: 500, Q: 900, K: 0 };
+    let score = 0;
+    for (let y = 0; y < 8; y++) {
+        for (let x = 0; x < 8; x++) {
+            const piece = game.board[y][x];
+            if (!piece) continue;
+            const sign = piece.color === "w" ? 1 : -1;
+            const center = 3.5 - (Math.abs(3.5 - x) + Math.abs(3.5 - y)) / 2;
+            const bonus = piece.type === "P" ? (piece.color === "w" ? 6 - y : y - 1) * 5 :
+                ["N", "B"].includes(piece.type) ? center * 8 : 0;
+            score += sign * (values[piece.type] + bonus);
+        }
+    }
+    return score;
+}
+
+function chessSearch(game, depth, alpha, beta, ply = 0) {
+    const moves = chessAllLegalMoves(game, game.turn);
+    if (!moves.length) {
+        if (!chessKingInCheck(game, game.turn)) return 0;
+        return game.turn === "w" ? -100000 + ply : 100000 - ply;
+    }
+    if (depth === 0) return chessEvaluate(game);
+
+    moves.sort((a, b) => Number(Boolean(game.board[b.y][b.x])) - Number(Boolean(game.board[a.y][a.x])));
+    if (game.turn === "w") {
+        let best = -Infinity;
+        for (const move of moves) {
+            const next = chessClonePosition(game);
+            chessApplyMove(next, move.fromX, move.fromY, move);
+            next.turn = "b";
+            best = Math.max(best, chessSearch(next, depth - 1, alpha, beta, ply + 1));
+            alpha = Math.max(alpha, best);
+            if (beta <= alpha) break;
+        }
+        return best;
+    }
+
+    let best = Infinity;
+    for (const move of moves) {
+        const next = chessClonePosition(game);
+        chessApplyMove(next, move.fromX, move.fromY, move);
+        next.turn = "w";
+        best = Math.min(best, chessSearch(next, depth - 1, alpha, beta, ply + 1));
+        beta = Math.min(beta, best);
+        if (beta <= alpha) break;
+    }
+    return best;
+}
+
+function chessChooseComputerMove(game) {
+    const moves = chessAllLegalMoves(game, "b");
+    if (!moves.length) return null;
+    if (game.difficulty === "easy") return moves[Math.floor(Math.random() * moves.length)];
+    const depth = game.difficulty === "hard" ? 3 : 2;
+    let bestScore = Infinity;
+    let bestMoves = [];
+    for (const move of moves) {
+        const next = chessClonePosition(game);
+        chessApplyMove(next, move.fromX, move.fromY, move);
+        next.turn = "w";
+        const score = chessSearch(next, depth - 1, -Infinity, Infinity, 1);
+        if (score < bestScore) {
+            bestScore = score;
+            bestMoves = [move];
+        } else if (score === bestScore) {
+            bestMoves.push(move);
+        }
+    }
+    return bestMoves[Math.floor(Math.random() * bestMoves.length)];
+}
+
+function renderChessBoard(winId) {
+    const game = chessGames[winId];
+    const boardElement = document.getElementById(`chess-board-${winId}`);
+    const statusElement = document.getElementById(`chess-status-${winId}`);
+    const promotionElement = document.getElementById(`chess-promotion-${winId}`);
+    if (!game || !boardElement || !statusElement || !promotionElement) return;
+    boardElement.replaceChildren();
+    boardElement.setAttribute("aria-label", `Chess board. ${game.status || "White to move"}`);
+    const selectedMoves = game.selected ? chessLegalMoves(game, game.selected.x, game.selected.y) : [];
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+        const piece = game.board[y][x];
+        const square = document.createElement("button");
+        square.type = "button";
+        square.className = `chess-square ${(x + y) % 2 ? "dark" : "light"}`;
+        if (game.selected?.x === x && game.selected?.y === y) square.classList.add("selected");
+        if (selectedMoves.some(move => move.x === x && move.y === y)) square.classList.add("legal-move");
+        if (game.lastMove && ((game.lastMove.fromX === x && game.lastMove.fromY === y) || (game.lastMove.toX === x && game.lastMove.toY === y))) square.classList.add("last-move");
+        square.textContent = piece ? chessSymbols[piece.color][piece.type] : "";
+        square.setAttribute("aria-label", `${String.fromCharCode(97 + x)}${8 - y}${piece ? ` ${piece.color === "w" ? "white" : "black"} ${piece.type}` : ""}`);
+        square.onclick = () => clickChessSquare(winId, x, y);
+        boardElement.appendChild(square);
+    }
+    statusElement.textContent = game.status || "White to move";
+    promotionElement.replaceChildren();
+    if (game.pendingPromotion) {
+        const color = game.turn;
+        ["Q", "R", "B", "N"].forEach(type => {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.textContent = chessSymbols[color][type];
+            button.setAttribute("aria-label", `Promote to ${type}`);
+            button.onclick = () => chooseChessPromotion(winId, type);
+            promotionElement.appendChild(button);
+        });
+    }
 }
 
 // --- CALCULATOR LOGIC ---
@@ -4595,7 +4980,6 @@ function runTerminalCommand(event, winId) {
         breakout: ['breakout', 'Breakout', '🧱'],
         'space invaders': ['spaceInvaders', 'Space Invaders', '👾'],
         minesweeper: ['minesweeper', 'Minesweeper', '💣'],
-        memory: ['memory', 'Memory Match', '🧠'],
         'tic-tac-toe': ['tictactoe', 'Tic-Tac-Toe', '❌'],
         settings: ['settings', 'Settings', '⚙️'],
         info: ['systemInfo', 'System Information', 'ℹ️'],

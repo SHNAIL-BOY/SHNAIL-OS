@@ -966,6 +966,63 @@ body {
     font-size: 35px;
 }
 
+.todo-app {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    height: 100%;
+}
+
+.todo-form {
+    display: flex;
+    gap: 5px;
+}
+
+.todo-form input {
+    flex: 1;
+    min-width: 0;
+    padding: 5px;
+}
+
+.todo-list {
+    flex: 1;
+    overflow: auto;
+    border: 1px inset #aaa;
+    background: #fff;
+}
+
+.todo-item {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px;
+    border-bottom: 1px solid #eee;
+}
+
+.todo-item span {
+    flex: 1;
+    overflow-wrap: anywhere;
+}
+
+.todo-item.completed span {
+    color: #777;
+    text-decoration: line-through;
+}
+
+.todo-empty {
+    padding: 12px;
+    color: #666;
+    text-align: center;
+}
+
+.todo-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 11px;
+}
+
 .tetris-layout {
     display: flex;
     align-items: stretch;
@@ -1257,6 +1314,7 @@ body {
                     <li onclick="openWindow('timer','Countdown Timer','⏲️'); toggleStartMenu()">⏲️ Countdown Timer</li>
                     <li onclick="openWindow('colorPicker','Color Picker','🎨'); toggleStartMenu()">🎨 Color Picker</li>
                     <li onclick="openWindow('stickyNotes','Sticky Notes','🗒️'); toggleStartMenu()">🗒️ Sticky Notes</li>
+                    <li onclick="openWindow('todo','To-Do List','✅'); toggleStartMenu()">✅ To-Do List</li>
                     <li onclick="openWindow('imageViewer','Image Viewer','🖼️'); toggleStartMenu()">🖼️ Image Viewer</li>
                     <li onclick="openWindow('systemInfo','System Information','ℹ️'); toggleStartMenu()">ℹ️ System Information</li>
                     <li onclick="openWindow('terminalCommands','Terminal Commands','📋'); toggleStartMenu()">📋 Terminal Commands</li>
@@ -2268,6 +2326,20 @@ function openWindow(idPrefix, title, icon, options = {}) {
                 <button onclick="clearStickyNote('${winId}')" style="align-self:flex-start;">Clear note</button>
             </div>
         `;
+    } else if (idPrefix === 'todo') {
+        contentHTML = `
+            <div class="todo-app">
+                <form class="todo-form" onsubmit="event.preventDefault(); addTodo('${winId}')">
+                    <input id="todo-input-${winId}" type="text" maxlength="120" placeholder="What needs doing?" aria-label="New task">
+                    <button type="submit">Add</button>
+                </form>
+                <div id="todo-list-${winId}" class="todo-list"></div>
+                <div class="todo-footer">
+                    <span id="todo-count-${winId}">0 tasks</span>
+                    <button type="button" onclick="clearCompletedTodos()">Clear completed</button>
+                </div>
+            </div>
+        `;
     } else if (idPrefix === 'imageViewer') {
         contentHTML = `
             <div style="display:flex;flex-direction:column;height:100%;gap:8px;">
@@ -2699,6 +2771,8 @@ function openWindow(idPrefix, title, icon, options = {}) {
         initTimer(winId);
     } else if (idPrefix === 'stickyNotes') {
         document.getElementById(`sticky-note-${winId}`).value = localStorage.getItem("shnail_sticky_note") || "";
+    } else if (idPrefix === 'todo') {
+        renderTodos();
     }
     
 }
@@ -3001,6 +3075,84 @@ function clearStickyNote(winId) {
     if (!note) return;
     note.value = "";
     saveStickyNote(note);
+}
+
+function getTodos() {
+    try {
+        const saved = JSON.parse(localStorage.getItem("shnail_todos") || "[]");
+        return Array.isArray(saved) ? saved.filter(todo => todo && typeof todo.text === "string") : [];
+    } catch {
+        return [];
+    }
+}
+
+function saveTodos(todos) {
+    localStorage.setItem("shnail_todos", JSON.stringify(todos));
+}
+
+function renderTodos() {
+    const todos = getTodos();
+    document.querySelectorAll('[id^="todo-list-window-todo-"]').forEach(list => {
+        const winId = list.id.slice("todo-list-".length);
+        const count = document.getElementById(`todo-count-${winId}`);
+        list.replaceChildren();
+        if (!todos.length) {
+            const empty = document.createElement("div");
+            empty.className = "todo-empty";
+            empty.textContent = "Your list is clear. Add a task above!";
+            list.appendChild(empty);
+        }
+        todos.forEach(todo => {
+            const row = document.createElement("div");
+            row.className = `todo-item${todo.completed ? " completed" : ""}`;
+            const checkbox = document.createElement("input");
+            checkbox.type = "checkbox";
+            checkbox.checked = Boolean(todo.completed);
+            checkbox.setAttribute("aria-label", `Mark ${todo.text} ${todo.completed ? "incomplete" : "complete"}`);
+            checkbox.onchange = () => updateTodo(todo.id, { completed: checkbox.checked });
+            const text = document.createElement("span");
+            text.textContent = todo.text;
+            const remove = document.createElement("button");
+            remove.type = "button";
+            remove.textContent = "Delete";
+            remove.setAttribute("aria-label", `Delete ${todo.text}`);
+            remove.onclick = () => deleteTodo(todo.id);
+            row.append(checkbox, text, remove);
+            list.appendChild(row);
+        });
+        if (count) {
+            const remaining = todos.filter(todo => !todo.completed).length;
+            count.textContent = `${remaining} left · ${todos.length} total`;
+        }
+    });
+}
+
+function addTodo(winId) {
+    const input = document.getElementById(`todo-input-${winId}`);
+    const text = input?.value.trim();
+    if (!text) return;
+    const todos = getTodos();
+    todos.push({ id: `${Date.now()}-${Math.random().toString(36).slice(2)}`, text, completed: false });
+    saveTodos(todos);
+    input.value = "";
+    renderTodos();
+    input.focus();
+}
+
+function updateTodo(id, changes) {
+    const todos = getTodos().map(todo => todo.id === id ? { ...todo, ...changes } : todo);
+    saveTodos(todos);
+    renderTodos();
+}
+
+function deleteTodo(id) {
+    saveTodos(getTodos().filter(todo => todo.id !== id));
+    renderTodos();
+}
+
+function clearCompletedTodos() {
+    saveTodos(getTodos().filter(todo => !todo.completed));
+    renderTodos();
 }
 
 function showLocalImage(winId, file) {
@@ -5142,6 +5294,8 @@ function runTerminalCommand(event, winId) {
         stopwatch: ['stopwatch', 'Stopwatch', '⏱️'],
         timer: ['timer', 'Countdown Timer', '⏲️'],
         'sticky notes': ['stickyNotes', 'Sticky Notes', '🗒️'],
+        'to-do list': ['todo', 'To-Do List', '✅'],
+        todo: ['todo', 'To-Do List', '✅'],
         'image viewer': ['imageViewer', 'Image Viewer', '🖼️'],
         'color picker': ['colorPicker', 'Color Picker', '🎨'],
         snake: ['snake', 'Snake Game', '🐍'],
